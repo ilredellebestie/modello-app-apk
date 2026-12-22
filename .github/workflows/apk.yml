@@ -56,6 +56,29 @@ jobs:
       - name: Crea il progetto Android
         run: npx cap add android
 
+      # Se c'è icon-512.png diventa l'icona dell'app, altrimenti resta quella predefinita
+      - name: Aggiunge l'icona
+        run: |
+          if [ ! -f icon-512.png ]; then
+            echo "Nessuna icon-512.png: resta l'icona predefinita"
+            exit 0
+          fi
+          command -v convert >/dev/null || { sudo apt-get update && sudo apt-get install -y imagemagick; }
+          RES=android/app/src/main/res
+          for FORMATO in mdpi:48:108 hdpi:72:162 xhdpi:96:216 xxhdpi:144:324 xxxhdpi:192:432; do
+            IFS=: read -r NOME LATO TELA <<< "$FORMATO"
+            DENTRO=$((TELA * 2 / 3))
+            convert icon-512.png -resize "${LATO}x${LATO}!" "PNG32:$RES/mipmap-$NOME/ic_launcher.png"
+            cp "$RES/mipmap-$NOME/ic_launcher.png" "$RES/mipmap-$NOME/ic_launcher_round.png"
+            convert icon-512.png -resize "${DENTRO}x${DENTRO}!" -background none -gravity center -extent "${TELA}x${TELA}" "PNG32:$RES/mipmap-$NOME/ic_launcher_foreground.png"
+          done
+          # Lo sfondo prende il colore dell'angolo in alto a sinistra (bianco se trasparente)
+          read -r R G B A <<< "$(convert icon-512.png -format '%[fx:round(255*p{0,0}.r)] %[fx:round(255*p{0,0}.g)] %[fx:round(255*p{0,0}.b)] %[fx:round(255*p{0,0}.a)]\n' info:)"
+          COLORE="#FFFFFF"
+          if [ "$A" -gt 0 ]; then COLORE=$(printf '#%02X%02X%02X' "$R" "$G" "$B"); fi
+          sed -i "s|#FFFFFF|$COLORE|i" "$RES/values/ic_launcher_background.xml"
+          echo "Icona aggiunta, sfondo $COLORE"
+
       - name: Compila APK
         working-directory: android
         run: ./gradlew assembleDebug
